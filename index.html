@@ -31,11 +31,11 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 #mes::first-letter{text-transform:uppercase}
 </style>
 </head><body>
-<form id="login" class="card" style="max-width:420px;margin:40px auto" hidden>
+<form id="login" class="card" style="max-width:420px;margin:40px auto" onsubmit="return false">
 <h1>Fumigabol</h1><label>Correo<input type="email" id="correo" autocomplete="username" required></label>
 <label>Contraseña<input type="password" id="clave" autocomplete="current-password" required></label>
 <div class="row"><button class="p">Ingresar</button><button type="button" id="olvide">Olvidé mi contraseña</button></div>
-<p id="lmsg" class="mu"></p></form>
+<p id="lmsg" class="mu">Cargando…</p></form>
 <main id="app" hidden>
 <h1 id="inicio">Cronograma</h1><div class="mu">Fumigabol · beta</div>
 <div class="row"><span id="rol" class="mu">Conectando…</span><button id="ver" hidden>Ver como trabajador</button><button id="salir">Cerrar sesión</button></div>
@@ -71,7 +71,13 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 <p class="mu">Los trabajadores deben usar “Alarmas del mes” (o el botón de cada actividad) y abrir el archivo en su calendario para recibir la alarma 1 hora antes, aun con la app cerrada. Si cambia el horario, hay que descargarlo de nuevo.</p>
 <nav><button type="button" id="irinicio" aria-label="Inicio" title="Inicio"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button><button type="button" id="ircal" aria-label="Calendario" title="Calendario"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></button><button type="button" id="irnueva" aria-label="Nueva actividad" title="Nueva actividad" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" id="irpersonal" aria-label="Personal" title="Personal" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 010 6M18 14c2 1 3 3 3 6"/></svg></button></nav>
 </main>
-<script type="module">
+<script>
+(function(){var m=function(t){var e=document.getElementById('lmsg');e.textContent=t};
+addEventListener('error',function(e){m('Error al cargar: '+(e.message||(e.target&&e.target.src)||'no se pudo descargar Firebase. Revise su internet.'))},true);
+addEventListener('unhandledrejection',function(e){m('Error: '+(e.reason&&(e.reason.code||e.reason.message)))});
+setTimeout(function(){var e=document.getElementById('lmsg');if(e.textContent==='Cargando…')m('No se pudo conectar. Revise su internet y recargue la página.')},15000)})();
+</script>
+<script type="module" onerror="document.getElementById('lmsg').textContent='No se pudo descargar Firebase. Revise su internet y recargue.'">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,deleteUser,inMemoryPersistence,initializeAuth} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {getFirestore,collection,doc,addDoc,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
@@ -201,7 +207,7 @@ $('salir').onclick=()=>signOut(auth);
 for(const [b,d] of [['irinicio','inicio'],['ircal','mes'],['irnueva','f'],['irpersonal','nuevo']])$(b).onclick=()=>$(d).scrollIntoView();
 function cerrar(){offs.forEach(f=>f());offs=[];acts=[];gente=[];esAdmin=false;vistaT=false;yo='';$('persona').value='';limpiar();$('nuevo').reset();avisar('');$('lista').replaceChildren();$('gente').replaceChildren()}
 onAuthStateChanged(auth,u=>{
-  cerrar();$('clave').value='';$('app').hidden=true;$('login').hidden=!!u;
+  cerrar();$('lmsg').textContent==='Cargando…'&&($('lmsg').textContent='');$('clave').value='';$('app').hidden=true;$('login').hidden=!!u;
   if(!u)return;
   yo=u.uid;let primero=true;
   const err=()=>{$('lmsg').textContent='No se pudieron cargar los datos.';signOut(auth)};
