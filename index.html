@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fumigabol</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#1d6b45">
+<style>
+:root{--bg:#f3f6f2;--card:#fff;--tx:#17251c;--mu:#5d6d62;--ac:#1d6b45;--on:#fff;--ln:#d7e0d8;--al:#fff1cc}
+@media (prefers-color-scheme:dark){:root{--bg:#101713;--card:#19231d;--tx:#e8f0ea;--mu:#9db0a3;--ac:#5cc793;--on:#08170f;--ln:#2c3a31;--al:#43370f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:14px}h1{font-size:1.3rem;margin:4px 0}h2{font-size:1.05rem;margin:18px 0 8px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:9px 11px}
+button{cursor:pointer}.p{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mu{color:var(--mu);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:6px 0;min-height:48px}
+.cal .sel{outline:3px solid var(--ac)}.cal .hoy{font-weight:800;color:var(--ac)}.n{display:block;font-size:.72rem;color:var(--ac)}
+label{display:block;margin:8px 0;font-size:.9rem}label>input,label>textarea{display:block;width:100%;margin-top:3px}
+.chk{display:flex;gap:6px;align-items:center;margin:0}.al{background:var(--al)}a{color:var(--ac);font-weight:600}[hidden]{display:none!important}
+</style>
+</head><body>
+<form id="login" class="card" style="max-width:420px;margin:40px auto" hidden>
+<h1>🪲 Fumigabol</h1><label>Correo<input type="email" id="correo" autocomplete="username" required></label>
+<label>Contraseña<input type="password" id="clave" autocomplete="current-password" required></label>
+<div class="row"><button class="p">Ingresar</button><button type="button" id="olvide">Olvidé mi contraseña</button></div>
+<p id="lmsg" class="mu"></p></form>
+<main id="app" hidden>
+<h1>🪲 Cronograma de Fumigación <span class="mu">beta</span></h1>
+<div class="row"><span id="rol" class="mu">Conectando…</span><button id="ver" hidden>Ver como trabajador</button><button id="salir">Cerrar sesión</button></div>
+<div id="aviso" class="card al" hidden></div>
+
+<h2>Ver tareas de una persona</h2>
+<div class="row"><select id="persona"><option value="">Todo el personal</option></select><button id="alarmas">⏰ Alarmas del mes</button><button id="sonido">🔔 Activar aviso sonoro</button></div>
+
+<h2 class="row"><button id="ant" aria-label="Mes anterior">‹</button><span id="mes" style="flex:1;text-align:center;text-transform:capitalize"></span><button id="sig" aria-label="Mes siguiente">›</button></h2>
+<div class="cal" id="cal"></div>
+<div class="row" style="margin-top:8px"><button id="todo">Ver todo el mes</button></div>
+<h2 id="tit"></h2>
+<div id="lista"></div>
+
+<section id="admin" hidden>
+<form id="f" class="card">
+<h2 id="ftit" style="margin-top:0">Nueva actividad</h2>
+<label>Fecha<input type="date" id="fecha" required></label>
+<label>Hora<input type="time" id="hora" required></label>
+<label>Actividad<input id="act" required maxlength="100" placeholder="Fumigación de depósito"></label>
+<div class="mu">Personal asignado</div><div id="checks" class="row"></div>
+<label>Descripción<textarea id="desc" rows="3" maxlength="1000"></textarea></label>
+<label>Enlace de ubicación (Google Maps)<input type="url" id="url" placeholder="https://maps.app.goo.gl/…"></label>
+<div class="row"><button class="p">Guardar actividad</button><button type="button" id="canc" hidden>Cancelar</button></div>
+</form>
+<form id="nuevo" class="card"><h2 style="margin-top:0">Personal</h2>
+<label>Nombre<input id="nom" maxlength="60" required></label>
+<label>Correo<input type="email" id="ncorreo" required autocomplete="off"></label>
+<label>Contraseña temporal (mínimo 6)<input id="nclave" minlength="6" required autocomplete="off"></label>
+<button class="p">Crear cuenta de trabajador</button><div id="gente"></div></form>
+</section>
+<p class="mu">Los trabajadores deben usar “Alarmas del mes” (o el botón de cada actividad) y abrir el archivo en su calendario para recibir la alarma 1 hora antes, aun con la app cerrada. Si cambia el horario, hay que descargarlo de nuevo.</p>
+</main>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,deleteUser,inMemoryPersistence,initializeAuth} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import {getFirestore,collection,doc,addDoc,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+const firebaseConfig={apiKey:"AIzaSyDWa2yUG6YyRC6T0nmvJoFVgldKjw8H94E",authDomain:"cronograma-fumigabol.firebaseapp.com",projectId:"cronograma-fumigabol",storageBucket:"cronograma-fumigabol.firebasestorage.app",messagingSenderId:"838571287023",appId:"1:838571287023:web:a8d55b70daf80a9cfe961a"};
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const auth2=initializeAuth(initializeApp(firebaseConfig,'altas'),{persistence:inMemoryPersistence});
+let yo='',miNombre='';
+
+const $=i=>document.getElementById(i),z=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());
+let dl=true,offs=[],esAdmin=false,vistaT=false,acts=[],gente=[],mes=new Date(),dia=iso(new Date()),edit=null,audio,sonados=new Set();
+mes.setDate(1);
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const btn=(t,fn,cls)=>{const b=el('button',t,cls);b.type='button';b.onclick=fn;return b};
+const avisar=t=>{$('aviso').textContent=t;$('aviso').hidden=!t};
+const quien=a=>(a.personal||[]);
+const filtradas=()=>acts.filter(a=>!$('persona').value||quien(a).includes($('persona').value)).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
+const delMes=()=>filtradas().filter(a=>a.fecha.startsWith(iso(mes).slice(0,7)));
+
+function calendario(){
+  $('mes').textContent=mes.toLocaleDateString('es-BO',{month:'long',year:'numeric'});
+  const c=$('cal');c.replaceChildren(...['Lu','Ma','Mi','Ju','Vi','Sá','Do'].map(d=>el('div',d,'mu')));
+  for(let i=(mes.getDay()+6)%7;i>0;i--)c.append(el('div'));
+  const tot=new Date(mes.getFullYear(),mes.getMonth()+1,0).getDate(),lista=filtradas();
+  for(let d=1;d<=tot;d++){
+    const k=iso(mes).slice(0,8)+z(d),n=lista.filter(a=>a.fecha===k).length;
+    const b=btn(d,()=>{dia=k;if(esAdmin&&!edit)$('fecha').value=k;pintar()},(k===dia?'sel ':'')+(k===iso(new Date())?'hoy':''));
+    if(n)b.append(el('span','● '+n,'n'));c.append(b);
+  }
+}
+function lista(){
+  const items=dia?filtradas().filter(a=>a.fecha===dia):delMes();
+  $('tit').textContent=(dia?'Actividades del '+dia.split('-').reverse().join('/'):'Todo el mes')+($('persona').value?' · '+$('persona').value:'');
+  const L=$('lista');L.replaceChildren();
+  if(!items.length)L.append(el('p','No hay actividades programadas.','mu'));
+  for(const a of items){
+    const c=el('div',null,'card'),falta=new Date(a.fecha+'T'+a.hora)-Date.now();
+    if(falta>0&&falta<=36e5)c.classList.add('al');
+    c.append(el('strong',a.hora+' · '+a.actividad),el('div',a.fecha.split('-').reverse().join('/')+' · 👷 '+(quien(a).join(', ')||'Sin asignar'),'mu'));
+    if(a.desc)c.append(el('p',a.desc));
+    const r=el('div',null,'row');
+    if(/^https:\/\//i.test(a.url||'')){const l=el('a','📍 Abrir ubicación');l.href=a.url;l.target='_blank';l.rel='noopener';r.append(l)}
+    if(dl)r.append(btn('⏰ Alarma',()=>ics([a])));
+    if(esAdmin&&!vistaT){
+      r.append(btn('Editar',()=>editar(a)));
+      const x=btn('Borrar',async()=>{if(x.dataset.ok){try{await deleteDoc(doc(db,'actividades',a.id))}catch(e){avisar('No se pudo borrar.')}}else{x.dataset.ok=1;x.textContent='¿Seguro? Tocar otra vez'}});r.append(x);
+    }
+    c.append(r);L.append(c);
+  }
+}
+function personal(){
+  const s=$('persona'),v=s.value,todos=[...new Set([...gente.map(g=>g.nombre),...acts.flatMap(quien)])].sort((a,b)=>a.localeCompare(b));
+  s.replaceChildren(new Option('Todo el personal',''),...todos.map(n=>new Option(n,n)));s.value=todos.includes(v)?v:'';
+  const marc=new Set([...document.querySelectorAll('#checks input:checked')].map(i=>i.value));
+  $('checks').replaceChildren(...[...new Set([...gente.map(g=>g.nombre),...marc])].map(n=>{const l=el('label',null,'chk'),i=el('input');i.type='checkbox';i.value=n;i.checked=marc.has(n);l.append(i,n);return l}));
+  if(!gente.length)$('checks').append(el('span','Primero agregue personal abajo.','mu'));
+  $('gente').replaceChildren(...gente.map(g=>{const r=el('div',null,'row');r.style.marginTop='8px';r.append(el('span',g.nombre+(g.rol==='admin'?' (administrador)':'')));
+    if(g.id!==yo){const x=btn('Quitar acceso',async()=>{if(!x.dataset.ok){x.dataset.ok=1;x.textContent='¿Seguro? Tocar otra vez';return}try{await deleteDoc(doc(db,'usuarios',g.id))}catch(e){avisar('No se pudo quitar.')}});r.append(x)}return r}));
+}
+function pintar(){
+  const a=esAdmin&&!vistaT;$('admin').hidden=!a;$('ver').hidden=!esAdmin;
+  $('ver').textContent=vistaT?'Volver a administrador':'Ver como trabajador';
+  $('rol').textContent=miNombre+' · '+(a?'Administrador':'Trabajador (solo lectura)');
+  calendario();lista();
+}
+function limpiar(){edit=null;$('f').reset();$('fecha').value=dia||'';$('ftit').textContent='Nueva actividad';$('canc').hidden=true}
+function editar(a){
+  edit=a.id;$('ftit').textContent='Editar actividad';$('canc').hidden=false;
+  $('fecha').value=a.fecha;$('hora').value=a.hora;$('act').value=a.actividad;$('desc').value=a.desc||'';$('url').value=a.url||'';
+  personal();const falt=quien(a).filter(n=>!gente.some(g=>g.nombre===n));
+  for(const n of falt){const l=el('label',null,'chk'),i=el('input');i.type='checkbox';i.value=n;l.append(i,n);$('checks').append(l)}
+  document.querySelectorAll('#checks input').forEach(i=>i.checked=quien(a).includes(i.value));
+  $('f').scrollIntoView({behavior:'smooth'});
+}
+$('f').onsubmit=async e=>{
+  e.preventDefault();const url=$('url').value.trim(),personalSel=[...document.querySelectorAll('#checks input:checked')].map(i=>i.value);
+  if(url&&!url.startsWith('https://'))return avisar('El enlace debe empezar con https://');
+  if(!personalSel.length)return avisar('Seleccione al menos un trabajador.');
+  const d={fecha:$('fecha').value,hora:$('hora').value,actividad:$('act').value.trim(),desc:$('desc').value.trim(),url,personal:personalSel};
+  try{await (edit?setDoc(doc(db,'actividades',edit),d):addDoc(collection(db,'actividades'),d));
+    dia=d.fecha;mes=new Date(d.fecha+'T00:00');mes.setDate(1);limpiar();avisar('');pintar();$('tit').scrollIntoView({behavior:'smooth'})}
+  catch(x){avisar('No se pudo guardar. Revise su conexión o sus permisos.')}
+};
+$('canc').onclick=()=>{limpiar();document.querySelectorAll('#checks input').forEach(i=>i.checked=false)};
+$('nuevo').onsubmit=async e=>{
+  e.preventDefault();const n=$('nom').value.trim();
+  if(!n||gente.some(g=>g.nombre.toLowerCase()===n.toLowerCase()))return avisar('Escriba un nombre que no esté repetido.');
+  let cred;
+  try{cred=await createUserWithEmailAndPassword(auth2,$('ncorreo').value.trim(),$('nclave').value)}
+  catch(x){return avisar(x.code==='auth/email-already-in-use'?'Ese correo ya tiene cuenta.':'No se pudo crear la cuenta. Revise el correo y la contraseña.')}
+  try{await setDoc(doc(db,'usuarios',cred.user.uid),{nombre:n,rol:'trabajador'});$('nuevo').reset();avisar('Cuenta creada para '+n+'.')}
+  catch(x){await deleteUser(cred.user).catch(()=>{});avisar('No se pudo guardar el trabajador.')}
+  await signOut(auth2).catch(()=>{});
+};
+$('persona').onchange=()=>{dia=$('persona').value?'':dia;pintar()};
+$('ant').onclick=()=>{mes.setMonth(mes.getMonth()-1);dia='';pintar()};
+$('sig').onclick=()=>{mes.setMonth(mes.getMonth()+1);dia='';pintar()};
+$('todo').onclick=()=>{dia='';pintar()};
+$('ver').onclick=()=>{vistaT=!vistaT;pintar()};
+
+async function ics(items){
+  if(!items.length)return avisar('No hay actividades para descargar.');
+  const t=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,'\\$&');
+  const f=d=>iso(d).replace(/-/g,'')+'T'+z(d.getHours())+z(d.getMinutes())+'00';
+  const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Cronograma Fumigacion//ES'];
+  for(const a of items){const ini=new Date(a.fecha+'T'+a.hora);
+    out.push('BEGIN:VEVENT','UID:'+a.id+'@cronograma','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+f(ini),'DTEND:'+f(new Date(+ini+36e5)),'SUMMARY:'+t(a.actividad),'DESCRIPTION:'+t((a.desc||'')+'\nPersonal: '+quien(a).join(', ')+(a.url?'\nUbicación: '+a.url:'')),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t(a.actividad),'TRIGGER:-PT1H','END:VALARM','END:VEVENT')}
+  out.push('END:VCALENDAR');
+  const l=el('a');l.href=URL.createObjectURL(new Blob([out.join('\r\n')],{type:'text/calendar'}));l.download='fumigaciones.ics';document.body.append(l);l.click();l.remove();
+}
+$('alarmas').onclick=()=>{if(!$('persona').value)return avisar('Primero elija su nombre.');avisar('');ics(delMes().filter(a=>new Date(a.fecha+'T'+a.hora)>Date.now()))};
+$('sonido').onclick=()=>{try{audio=audio||new AudioContext();audio.resume();$('sonido').textContent='🔔 Aviso activo';revisar()}catch(e){avisar('Este dispositivo no permite sonido.')}};
+function revisar(){
+  if(!audio||!$('persona').value)return;
+  for(const a of filtradas()){const falta=new Date(a.fecha+'T'+a.hora)-Date.now(),k=a.id+a.fecha+a.hora;
+    if(falta>0&&falta<=36e5&&!sonados.has(k)){sonados.add(k);avisar('⏰ A las '+a.hora+': '+a.actividad);
+      for(let i=0;i<4;i++){const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start(audio.currentTime+i*.5);o.stop(audio.currentTime+i*.5+.25)}}}
+}
+setInterval(()=>{revisar();if(document.activeElement===document.body)lista()},30000);
+$('fecha').value=dia;
+$('login').onsubmit=async e=>{e.preventDefault();$('lmsg').textContent='Ingresando…';
+  try{await signInWithEmailAndPassword(auth,$('correo').value.trim(),$('clave').value);$('lmsg').textContent=''}
+  catch(x){$('lmsg').textContent=x.code==='auth/network-request-failed'?'Sin conexión.':'Correo o contraseña incorrectos.'}};
+$('olvide').onclick=async()=>{const c=$('correo').value.trim();if(!c)return $('lmsg').textContent='Escriba su correo primero.';
+  try{await sendPasswordResetEmail(auth,c)}catch(e){}$('lmsg').textContent='Si el correo tiene cuenta, recibirá un enlace.'};
+$('salir').onclick=()=>signOut(auth);
+function cerrar(){offs.forEach(f=>f());offs=[];acts=[];gente=[];esAdmin=false;vistaT=false;yo='';$('persona').value='';limpiar();$('nuevo').reset();avisar('');$('lista').replaceChildren();$('gente').replaceChildren()}
+onAuthStateChanged(auth,u=>{
+  cerrar();$('clave').value='';$('app').hidden=true;$('login').hidden=!!u;
+  if(!u)return;
+  yo=u.uid;let primero=true;
+  const err=()=>{$('lmsg').textContent='No se pudieron cargar los datos.';signOut(auth)};
+  offs.push(onSnapshot(doc(db,'usuarios',u.uid),p=>{
+    if(!p.exists()){if(!p.metadata.fromCache){$('lmsg').textContent='Esta cuenta no tiene acceso. Consulte al administrador.';signOut(auth)}return}
+    miNombre=p.data().nombre;esAdmin=p.data().rol==='admin';$('login').hidden=true;$('app').hidden=false;
+    if(primero){primero=false;if(!esAdmin)setTimeout(()=>{$('persona').value=miNombre;pintar()},800);
+      offs.push(onSnapshot(collection(db,'actividades'),s=>{acts=s.docs.map(x=>({...x.data(),id:x.id}));personal();pintar()},err));
+      offs.push(onSnapshot(collection(db,'usuarios'),s=>{gente=s.docs.map(x=>({...x.data(),id:x.id})).sort((a,b)=>a.nombre.localeCompare(b.nombre));personal();pintar()},err));}
+    pintar();
+  },err));
+});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body></html>
