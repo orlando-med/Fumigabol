@@ -120,6 +120,10 @@ function lista(){
     if(a.desc)c.append(el('p',a.desc));
     const r=el('div',null,'row');
     if(/^https:\/\//i.test(a.url||'')){const l=el('a','Abrir ubicación');l.href=a.url;l.target='_blank';l.rel='noopener';r.append(l)}
+    const g=el('a','Google Calendar'),ini=new Date(a.fecha+'T'+a.hora),fg=d=>iso(d).replace(/-/g,'')+'T'+z(d.getHours())+z(d.getMinutes())+'00';
+    g.href='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:a.actividad,dates:fg(ini)+'/'+fg(new Date(+ini+36e5)),ctz:'America/La_Paz',details:(a.desc||'')+'\nPersonal: '+quien(a).join(', '),location:a.url||''});
+    const inv=esAdmin&&!vistaT?gente.filter(p=>quien(a).includes(p.nombre)&&p.correo).map(p=>p.correo).join(','):'';if(inv)g.href+='&add='+encodeURIComponent(inv);
+    g.target='_blank';g.rel='noopener';r.append(g);
     if(dl)r.append(btn('Alarma',()=>ics([a])));
     if(esAdmin&&!vistaT){
       r.append(btn('Editar',()=>editar(a)));
@@ -135,6 +139,8 @@ function personal(){
   $('checks').replaceChildren(...[...new Set([...gente.map(g=>g.nombre),...marc])].map(n=>{const l=el('label',null,'chk'),i=el('input');i.type='checkbox';i.value=n;i.checked=marc.has(n);l.append(i,n);return l}));
   if(!gente.length)$('checks').append(el('span','Primero agregue personal abajo.','mu'));
   $('gente').replaceChildren(...gente.map(g=>{const r=el('div',null,'row');r.style.marginTop='8px';r.append(el('span',g.nombre+(g.rol==='admin'?' (administrador)':'')));
+    const m=el('input');m.type='email';m.placeholder='Correo para invitaciones';m.value=g.correo||'';
+    r.append(m,btn('Guardar correo',async()=>{if(!m.checkValidity())return avisar('Correo no válido.');try{await setDoc(doc(db,'usuarios',g.id),{nombre:g.nombre,rol:g.rol,correo:m.value.trim()});avisar('Correo guardado.')}catch(e){avisar('No se pudo guardar.')}}));
     if(g.id!==yo){const x=btn('Quitar acceso',async()=>{if(!x.dataset.ok){x.dataset.ok=1;x.textContent='¿Seguro? Tocar otra vez';return}try{await deleteDoc(doc(db,'usuarios',g.id))}catch(e){avisar('No se pudo quitar.')}});r.append(x)}return r}));
 }
 function pintar(){
@@ -168,7 +174,7 @@ $('nuevo').onsubmit=async e=>{
   let cred;
   try{cred=await createUserWithEmailAndPassword(auth2,$('ncorreo').value.trim(),$('nclave').value)}
   catch(x){return avisar(x.code==='auth/email-already-in-use'?'Ese correo ya tiene cuenta.':'No se pudo crear la cuenta. Revise el correo y la contraseña.')}
-  try{await setDoc(doc(db,'usuarios',cred.user.uid),{nombre:n,rol:'trabajador'});$('nuevo').reset();avisar('Cuenta creada para '+n+'.')}
+  try{await setDoc(doc(db,'usuarios',cred.user.uid),{nombre:n,rol:'trabajador',correo:$('ncorreo').value.trim()});$('nuevo').reset();avisar('Cuenta creada para '+n+'.')}
   catch(x){await deleteUser(cred.user).catch(()=>{});avisar('No se pudo guardar el trabajador.')}
   await signOut(auth2).catch(()=>{});
 };
