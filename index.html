@@ -29,6 +29,7 @@ nav button:active,nav button:focus-visible{background:#46464b}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 [hidden]{display:none!important}
 #mes::first-letter{text-transform:uppercase}
+#aviso{position:fixed;left:12px;right:12px;bottom:90px;max-width:616px;margin:auto;z-index:9}
 </style>
 </head><body>
 <form id="login" class="card" style="max-width:420px;margin:40px auto" onsubmit="return false">
@@ -171,11 +172,11 @@ $('canc').onclick=()=>{limpiar();document.querySelectorAll('#checks input').forE
 $('nuevo').onsubmit=async e=>{
   e.preventDefault();const n=$('nom').value.trim();
   if(!n||gente.some(g=>g.nombre.toLowerCase()===n.toLowerCase()))return avisar('Escriba un nombre que no esté repetido.');
-  let cred;
+  let cred;avisar('Creando cuenta…');
   try{cred=await createUserWithEmailAndPassword(auth2,$('ncorreo').value.trim(),$('nclave').value)}
-  catch(x){return avisar(x.code==='auth/email-already-in-use'?'Ese correo ya tiene cuenta.':'No se pudo crear la cuenta. Revise el correo y la contraseña.')}
+  catch(x){return avisar(x.code==='auth/email-already-in-use'?'Ese correo ya tiene cuenta. Elimínelo en Firebase, Authentication, o use otro.':'No se pudo crear la cuenta ('+(x.code||x.message)+').')}
   try{await setDoc(doc(db,'usuarios',cred.user.uid),{nombre:n,rol:'trabajador',correo:$('ncorreo').value.trim()});$('nuevo').reset();avisar('Cuenta creada para '+n+'.')}
-  catch(x){await deleteUser(cred.user).catch(()=>{});avisar('No se pudo guardar el trabajador.')}
+  catch(x){await deleteUser(cred.user).catch(()=>{});avisar('No se pudo guardar el trabajador ('+(x.code||x.message)+').')}
   await signOut(auth2).catch(()=>{});
 };
 $('persona').onchange=()=>{dia=$('persona').value?'':dia;pintar()};
