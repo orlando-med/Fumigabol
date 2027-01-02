@@ -81,7 +81,7 @@ setTimeout(function(){var e=document.getElementById('lmsg');if(e.textContent==='
 <script type="module" onerror="document.getElementById('lmsg').textContent='No se pudo descargar Firebase. Revise su internet y recargue.'">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,deleteUser,inMemoryPersistence,initializeAuth} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
-import {getFirestore,collection,doc,addDoc,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import {getFirestore,collection,doc,addDoc,setDoc,deleteDoc,onSnapshot,query,where} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 const firebaseConfig={apiKey:"AIzaSyDWa2yUG6YyRC6T0nmvJoFVgldKjw8H94E",authDomain:"cronograma-fumigabol.firebaseapp.com",projectId:"cronograma-fumigabol",storageBucket:"cronograma-fumigabol.firebasestorage.app",messagingSenderId:"838571287023",appId:"1:838571287023:web:a8d55b70daf80a9cfe961a"};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const auth2=initializeAuth(initializeApp(firebaseConfig,'altas'),{persistence:inMemoryPersistence});
@@ -144,7 +144,14 @@ function personal(){
     r.append(m,btn('Guardar correo',async()=>{if(!m.checkValidity())return avisar('Correo no válido.');try{await setDoc(doc(db,'usuarios',g.id),{nombre:g.nombre,rol:g.rol,correo:m.value.trim()});avisar('Correo guardado.')}catch(e){avisar('No se pudo guardar.')}}));
     if(g.id!==yo){const x=btn('Quitar acceso',async()=>{if(!x.dataset.ok){x.dataset.ok=1;x.textContent='¿Seguro? Tocar otra vez';return}try{await deleteDoc(doc(db,'usuarios',g.id))}catch(e){avisar('No se pudo quitar.')}});r.append(x)}return r}));
 }
+let offMes=null,mesCargado='';
+function cargarMes(){
+  const m=iso(mes).slice(0,7);if(!yo||m===mesCargado)return;
+  if(offMes)offMes();mesCargado=m;acts=[];
+  offMes=onSnapshot(query(collection(db,'actividades'),where('fecha','>=',m+'-01'),where('fecha','<=',m+'-31')),s=>{acts=s.docs.map(x=>({...x.data(),id:x.id}));personal();pintar()},()=>{mesCargado='';avisar('No se pudieron cargar las actividades.')});
+}
 function pintar(){
+  if(!$('app').hidden)cargarMes();
   const a=esAdmin&&!vistaT;$('admin').hidden=!a;$('ver').hidden=!esAdmin;
   $('ver').textContent=vistaT?'Volver a administrador':'Ver como trabajador';
   $('rol').textContent=miNombre+' · '+(a?'Administrador':'Trabajador (solo lectura)');
@@ -212,7 +219,7 @@ $('olvide').onclick=async()=>{const c=$('correo').value.trim();if(!c)return $('l
   try{await sendPasswordResetEmail(auth,c)}catch(e){}$('lmsg').textContent='Si el correo tiene cuenta, recibirá un enlace.'};
 $('salir').onclick=()=>signOut(auth);
 for(const [b,d] of [['irinicio','inicio'],['ircal','mes'],['irnueva','f'],['irpersonal','nuevo']])$(b).onclick=()=>$(d).scrollIntoView();
-function cerrar(){offs.forEach(f=>f());offs=[];acts=[];gente=[];esAdmin=false;vistaT=false;yo='';$('persona').value='';limpiar();$('nuevo').reset();avisar('');$('lista').replaceChildren();$('gente').replaceChildren()}
+function cerrar(){if(offMes)offMes();offMes=null;mesCargado='';offs.forEach(f=>f());offs=[];acts=[];gente=[];esAdmin=false;vistaT=false;yo='';$('persona').value='';limpiar();$('nuevo').reset();avisar('');$('lista').replaceChildren();$('gente').replaceChildren()}
 onAuthStateChanged(auth,u=>{
   cerrar();$('lmsg').textContent==='Cargando…'&&($('lmsg').textContent='');$('clave').value='';$('app').hidden=true;$('login').hidden=!!u;
   if(!u)return;
@@ -222,7 +229,7 @@ onAuthStateChanged(auth,u=>{
     if(!p.exists()){if(!p.metadata.fromCache){$('lmsg').textContent='Esta cuenta no tiene acceso. Consulte al administrador.';signOut(auth)}return}
     miNombre=p.data().nombre;esAdmin=p.data().rol==='admin';$('login').hidden=true;$('app').hidden=false;
     if(primero){primero=false;if(!esAdmin)setTimeout(()=>{$('persona').value=miNombre;pintar()},800);
-      offs.push(onSnapshot(collection(db,'actividades'),s=>{acts=s.docs.map(x=>({...x.data(),id:x.id}));personal();pintar()},err));
+      
       offs.push(onSnapshot(collection(db,'usuarios'),s=>{gente=s.docs.map(x=>({...x.data(),id:x.id})).sort((a,b)=>a.nombre.localeCompare(b.nombre));personal();pintar()},err));}
     pintar();
   },err));
